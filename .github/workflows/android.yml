@@ -1,4 +1,5 @@
 name: Build Android
+
 on:
   workflow_dispatch:
   push:
@@ -25,6 +26,8 @@ jobs:
           java-version: 21
       - name: Install dependencies
         run: npm install
+      - name: Bundle Capacitor plugin bridges
+        run: npm run build:plugins
       - name: Create Android project
         run: npx cap add android
       - name: Add Android permissions and version

@@ -87,6 +87,7 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{ou
 <footer>© <span id="yr"></span> نور الهداية – جميع الحقوق محفوظة.<div class="credit"><small>تصميم وتطوير</small><b>Ahmed Mohamed</b><a href="mailto:ahmedblackcat462@gmail.com">ahmedblackcat462@gmail.com</a></div><p><a href="/privacy.html">سياسة الخصوصية</a></p></footer>
 <button id="toTop" data-a="top" aria-label="الرجوع للأعلى" title="أعلى">⬆</button>
 <noscript><p style="padding:20px">يحتاج الموقع إلى تفعيل JavaScript.</p></noscript>
+<script src="/capacitor-plugins.js"></script>
 <script>
 const $=s=>document.querySelector(s),
 LS={g(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}},s(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}},
@@ -131,7 +132,7 @@ const CT={cairo:['القاهرة','Cairo','Egypt',5],alex:['الإسكندرية
 let T=null;
 async function currentCoordinates(){
  const native=window.Capacitor?.isNativePlatform?.();
- const Geo=window.Capacitor?.Plugins?.Geolocation;
+ const Geo=window.NoorPlugins?.Geolocation;
  if(native&&Geo){let perm=await Geo.checkPermissions();if(perm.location!=='granted'&&perm.coarseLocation!=='granted')perm=await Geo.requestPermissions();if(perm.location!=='granted'&&perm.coarseLocation!=='granted')throw new Error('location-denied');return await Geo.getCurrentPosition({enableHighAccuracy:false,timeout:12000,maximumAge:300000})}
  if(!navigator.geolocation)throw new Error('location-unavailable');
  return await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:12000,maximumAge:300000}));
@@ -170,21 +171,45 @@ function bindSearch(){const i=$('#gs');if(!i)return;
  i.oninput=()=>{const q=nz(i.value.trim()),r=$('#gr');$('#hm').hidden=!!q;if(!q){r.innerHTML='';return}
   const m=sIdx().filter(x=>nz(x[0]).includes(q)).slice(0,20);
   r.innerHTML=m.length?`<p class="mu">${A(m.length)} نتيجة</p>`+m.map(x=>`<a class="card" href="${esc(x[2])}"${x[2][0]=='#'?'':' target="_blank" rel="noopener"'}><span class="q" style="font-size:1.3rem">${esc(x[0].slice(0,140))}</span><br><small>${esc(x[1])}</small></a>`).join(''):'<p class="mu">لا توجد نتائج مطابقة، جرّب كلمة أخرى.</p>'}}
-/* جدولة تنبيهات الأذان والأذكار على الجهاز: ٧ أيام قادمة، وتُعاد عند فتح التطبيق أو تغيير المدينة */
-async function schedNative(){const LN=window.Capacitor?.Plugins?.LocalNotifications;if(!LN||!LS.g('nt'))return false;
- try{const c=LS.g('city','cairo'),method=Number(LS.g('method',CT[c]?.[3]||5));let base,q;
+/* جدولة تنبيهات الأذان والأذكار على الجهاز: ٧ أيام قادمة */
+async function schedNative(){
+ const LN=window.NoorPlugins?.LocalNotifications;
+ const status=$('#ntstatus');
+ if(!LN){if(status)status.textContent='إضافة التنبيهات غير محمّلة داخل التطبيق. أعد بناء التطبيق بعد تحديث ملفات المشروع.';return false}
+ if(!LS.g('nt'))return false;
+ try{
+  let permission=await LN.checkPermissions();
+  if(permission.display!=='granted')permission=await LN.requestPermissions();
+  if(permission.display!=='granted')throw new Error('notifications-denied');
+  if(LN.checkExactNotificationSetting){
+   let exact=await LN.checkExactNotificationSetting();
+   if(exact?.exact_alarm!=='granted'&&LN.changeExactNotificationSetting){
+    await LN.changeExactNotificationSetting();
+   }
+  }
+  const c=LS.g('city','cairo'),method=Number(LS.g('method',CT[c]?.[3]||5));let base,q;
   if(c==='gps'){const p=await currentCoordinates();base='calendar';q=`latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&method=${method}`}
   else{const[n,k]=c==='custom'?LS.g('cc',['Cairo','Egypt']):[CT[c][1],CT[c][2]];base='calendarByCity';q=`city=${encodeURIComponent(n)}&country=${encodeURIComponent(k)}&method=${method}`}
   const M={},out=[],now=new Date();let id=1;
-  for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()+i);const y=d.getFullYear(),mo=d.getMonth()+1,key=y+'-'+mo;
-   if(!M[key]){const res=await fetch(`https://api.aladhan.com/v1/${base}/${y}/${mo}?${q}`);if(!res.ok)throw new Error('calendar-api');const json=await res.json();if(json.code!==200)throw new Error('calendar-data');M[key]=json.data}
-   const day=M[key][d.getDate()-1];if(!day?.timings)continue;const t=day.timings;
-   for(const p of ['Fajr','Dhuhr','Asr','Maghrib','Isha']){const[h,mi]=t[p].slice(0,5).split(':'),at=new Date(d);at.setHours(+h,+mi,0,0);if(at>now)out.push({id:id++,title:'حان الآن موعد صلاة '+PN[p],body:'نور الهداية',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})}
-   for(const[hh,tt]of[[6,'أذكار الصباح'],[17,'أذكار المساء']]){const at=new Date(d);at.setHours(hh,0,0,0);if(at>now)out.push({id:id++,title:tt,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})}}
+  for(let i=0;i<7;i++){
+   const d=new Date();d.setDate(d.getDate()+i);const y=d.getFullYear(),mo=d.getMonth()+1,key=y+'-'+mo;
+   if(!M[key]){const res=await fetch(`https://api.aladhan.com/v1/${base}/${y}/${mo}?${q}`);if(!res.ok)throw new Error('calendar-api');const json=await res.json();if(json.code!==200||!Array.isArray(json.data))throw new Error('calendar-data');M[key]=json.data}
+   const day=M[key][d.getDate()-1];if(!day?.timings)throw new Error('calendar-day-missing');const t=day.timings;
+   for(const prayer of ['Fajr','Dhuhr','Asr','Maghrib','Isha']){const[h,mi]=t[prayer].slice(0,5).split(':'),at=new Date(d);at.setHours(+h,+mi,0,0);if(at>now)out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})}
+   for(const[hh,title]of[[6,'أذكار الصباح'],[17,'أذكار المساء']]){const at=new Date(d);at.setHours(hh,0,0,0);if(at>now)out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})}
+  }
+  if(!out.length)throw new Error('no-future-reminders');
   await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'مواقيت الصلاة وأذكار الصباح والمساء',importance:4,vibration:true});
-  const pend=await LN.getPending();if(pend.notifications.length)await LN.cancel({notifications:pend.notifications});
-  await LN.schedule({notifications:out});const st=$('#ntstatus');if(st)st.textContent=`تمت جدولة ${out.length} تنبيهًا للأيام السبعة القادمة.`;return true
- }catch(e){const st=$('#ntstatus');if(st)st.textContent='تعذرت جدولة التنبيهات. تحقق من إذن الموقع والإنترنت وإعدادات التنبيهات الدقيقة.';return false}}
+  const pending=await LN.getPending();if(pending.notifications?.length)await LN.cancel({notifications:pending.notifications});
+  await LN.schedule({notifications:out});
+  if(status)status.textContent=`تمت جدولة ${out.length} تنبيهًا للأيام السبعة القادمة.`;
+  return true;
+ }catch(e){
+  console.error('Noor Al Hidaya notification scheduling failed:',e);
+  if(status)status.textContent='فشل جدولة التنبيهات: '+(e?.message||'خطأ غير معروف')+'. تأكد من الإنترنت وأذونات الإشعارات.';
+  return false;
+ }
+}
 /* ---------- الصفحات ---------- */
 const getTs=()=>LS.g('ts',{i:0,c:[0,0,0,0,0]});
 function tsHTML(){const s=getTs();return `<div class="chips">${TS.map((t,i)=>`<button data-a="tsel" data-v="${i}" class="${i==s.i?'on':''}">${t}</button>`).join('')}</div><button class="tap" id="tn" data-a="tz" aria-label="سبّح">${A(s.c[s.i])}</button><div class="row" style="justify-content:center"><small>اضغط الدائرة للتسبيح</small><button data-a="trst">تصفير</button></div>`}
@@ -239,7 +264,7 @@ trst(){const s=getTs();s.c[s.i]=0;LS.s('ts',s);$('#tn').textContent=A(0)},
 ac(v){LS.s('ac',v);adhkar()},
 ad(v){const c=LS.g('ac','m'),k='ap'+dk(),p=LS.g(k,{});p[c+v]=(p[c+v]||0)+1;if(D[c][+v][1])p[c+v]=Math.min(p[c+v],D[c][+v][1]);LS.s(k,p);adhkar()},
 play(v){playAt(v==='s'?Math.max(cur,0):+v)},
-async nt(){const LN=window.Capacitor?.Plugins?.LocalNotifications;if(!LS.g('nt')){try{if(LN){let p=await LN.checkPermissions();if(p.display!=='granted')p=await LN.requestPermissions();if(p.display!=='granted')return alert('لم يتم السماح بالإشعارات. يمكنك تفعيلها من إعدادات التطبيق.');let exact=await LN.checkExactNotificationSetting();if(exact.exact_alarm!=='granted'){exact=await LN.changeExactNotificationSetting();if(exact.exact_alarm!=='granted')alert('قد تصل التنبيهات بوقت غير دقيق لأن إذن التنبيهات الدقيقة غير مفعّل.')}}else{const ok=window.Notification&&await Notification.requestPermission()==='granted';if(!ok)return alert('فعّل الإشعارات من إعدادات المتصفح.')}LS.s('nt',1);$('#ntstatus').textContent='جارٍ إعداد التنبيهات…';if(LN)await schedNative();else $('#ntstatus').textContent='تنبيهات المتصفح تعمل أثناء توفر المتصفح وإذنه؛ لا نضمن عملها بعد إغلاقه.'}catch(e){alert('تعذر تفعيل التنبيهات. راجع أذونات الجهاز ثم حاول مرة أخرى.');return}}else{LS.s('nt',0);if(LN){const p=await LN.getPending();if(p.notifications.length)await LN.cancel({notifications:p.notifications})}$('#ntstatus').textContent='تم إيقاف التنبيهات.'}$('#ntb').textContent=LS.g('nt')?'إيقاف التنبيهات':'تفعيل تنبيه الأذان والأذكار'}};
+async nt(){const LN=window.NoorPlugins?.LocalNotifications;if(!LS.g('nt')){try{if(window.Capacitor?.isNativePlatform?.()){if(!LN)throw new Error('plugin-not-loaded');let p=await LN.checkPermissions();if(p.display!=='granted')p=await LN.requestPermissions();if(p.display!=='granted')throw new Error('notifications-denied');LS.s('nt',1);$('#ntstatus').textContent='جارٍ إعداد التنبيهات…';const ok=await schedNative();if(!ok){LS.s('nt',0);$('#ntb').textContent='تفعيل تنبيه الأذان والأذكار';return}}else{const ok=window.Notification&&await Notification.requestPermission()==='granted';if(!ok)throw new Error('notifications-denied');LS.s('nt',1);$('#ntstatus').textContent='تنبيهات المتصفح تعتمد على بقاء المتصفح وإذنه؛ لا نضمن عملها بعد إغلاقه.'}}catch(e){console.error('Notification activation failed:',e);LS.s('nt',0);$('#ntstatus').textContent='تعذر التفعيل: '+(e?.message||'خطأ غير معروف');return}}else{LS.s('nt',0);if(LN){const p=await LN.getPending();if(p.notifications?.length)await LN.cancel({notifications:p.notifications})}$('#ntstatus').textContent='تم إيقاف التنبيهات.'}$('#ntb').textContent=LS.g('nt')?'إيقاف التنبيهات':'تفعيل تنبيه الأذان والأذكار'}};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');t&&ACT[t.dataset.a]?.(t.dataset.v,t)});
 document.addEventListener('change',e=>{if(e.target.id==='city'){const v=e.target.value;if(v==='custom'){const c=prompt('اكتب اسم المدينة بالإنجليزية (مثال: Mansoura)');if(!c){home();return}const k=prompt('اكتب اسم الدولة بالإنجليزية','Egypt')||'Egypt';LS.s('cc',[c.trim(),k.trim()]);}LS.s('city',v);LS.s('method',CT[v]?.[3]||5);T=null;initT().then(schedNative)}if(e.target.id==='calcMethod'){LS.s('method',Number(e.target.value));T=null;initT().then(schedNative)}if(e.target.id==='rec'){LS.s('rc',e.target.value);route()}});
 const R={'':home,adhkar,quran,hadith,info,library:info};
