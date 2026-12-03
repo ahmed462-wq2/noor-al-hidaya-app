@@ -4,17 +4,20 @@
   "private": true,
   "description": "نور الهداية - تطبيق إسلامي",
   "scripts": {
-    "icons": "capacitor-assets generate --android",
+    "icons": "capacitor-assets generate --android --ios",
     "sync": "cap sync android",
     "open": "cap open android",
     "android:sync": "cap sync android",
-    "build:plugins": "esbuild plugin-entry.js --bundle --format=iife --target=es2017 --outfile=www/capacitor-plugins.js"
+    "build:plugins": "esbuild plugin-entry.js --bundle --format=iife --target=es2017 --outfile=www/capacitor-plugins.js",
+    "ios:sync": "cap sync ios",
+    "ios:open": "cap open ios"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
     "@capacitor/core": "^7.0.0",
     "@capacitor/local-notifications": "^7.0.0",
-    "@capacitor/geolocation": "^7.0.0"
+    "@capacitor/geolocation": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
