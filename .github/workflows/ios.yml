@@ -1,0 +1,78 @@
+name: Build iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Check out iOS build branch
+        uses: actions/checkout@v4
+        with:
+          ref: ios-build
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Bundle Capacitor plugin bridges
+        run: npm run build:plugins
+
+      - name: Add iOS platform
+        run: npx cap add ios
+
+      - name: Generate iOS app icons from existing artwork
+        run: npx capacitor-assets generate --ios
+
+      - name: Sync Capacitor iOS
+        run: npx cap sync ios
+
+      - name: Add iOS location permission description
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'يستخدم نور الهداية موقعك لحساب مواقيت الصلاة في مدينتك.'" ios/App/App/Info.plist
+
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios-simulator \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package Simulator app
+        run: |
+          cd build/ios-simulator/Build/Products/Debug-iphonesimulator
+          zip -r "$GITHUB_WORKSPACE/nour-al-hidaya-ios-simulator.zip" App.app
+
+      - name: Build unsigned iOS device archive
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$GITHUB_WORKSPACE/build/NourAlHidaya.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Upload iOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nour-al-hidaya-ios-build
+          path: |
+            nour-al-hidaya-ios-simulator.zip
+            build/NourAlHidaya.xcarchive
+          if-no-files-found: error
+          retention-days: 14
