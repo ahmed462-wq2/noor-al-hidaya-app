@@ -80,20 +80,6 @@ jobs:
                   wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
                   wav.writeframes(b''.join(frames))
           PY
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('www/index.html')
-          s=p.read_text(encoding='utf-8')
-          replacements = [
-            ("out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})", "out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-prayer-'+prayer.toLowerCase(),smallIcon:'ic_stat_nour',largeIcon:'nour_large',schedule:{at,allowWhileIdle:true}})"),
-            ("out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})", "out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',smallIcon:'ic_stat_nour',largeIcon:'nour_large',schedule:{at,allowWhileIdle:true}})"),
-            ("await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'مواقيت الصلاة وأذكار الصباح والمساء',importance:4,vibration:true});", "for(const [key,name,sound] of [['fajr','الفجر','prayer_fajr'],['dhuhr','الظهر','prayer_dhuhr'],['asr','العصر','prayer_asr'],['maghrib','المغرب','prayer_maghrib'],['isha','العشاء','prayer_isha']]){await LN.createChannel({id:'noor-prayer-'+key,name:'تنبيه صلاة '+name,description:'نغمة هادئة خاصة بصلاة '+name,importance:4,vibration:true,sound});}\n  await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'أذكار الصباح والمساء',importance:4,vibration:true});")
-          ]
-          for old,new in replacements:
-            if s.count(old) != 1: raise SystemExit('Expected exactly one notification code match')
-            s=s.replace(old,new)
-          p.write_text(s,encoding='utf-8')
-          PY
       - name: Sync native plugins and web files
         run: npx cap sync android
       - name: Build APK and release bundle
