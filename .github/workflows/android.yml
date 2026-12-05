@@ -43,6 +43,57 @@ jobs:
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
       - name: Generate app icons
         run: npx capacitor-assets generate --android
+      - name: Prepare prayer notification sounds and icons
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/res/raw android/app/src/main/res/drawable android/app/src/main/res/drawable-nodpi
+          cp www/nour.png android/app/src/main/res/drawable-nodpi/nour_large.png
+          cat > android/app/src/main/res/drawable/ic_stat_nour.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M12,1 L14.5,8.5 L22,11 L14.5,13.5 L12,21 L9.5,13.5 L2,11 L9.5,8.5 Z" />
+          </vector>
+          EOF
+          python - <<'PY'
+          import math, os, struct, wave
+          out = 'android/app/src/main/res/raw'
+          rate = 22050
+          tones = {
+              'prayer_fajr': (523.25, 659.25),
+              'prayer_dhuhr': (587.33, 739.99),
+              'prayer_asr': (493.88, 622.25),
+              'prayer_maghrib': (440.00, 554.37),
+              'prayer_isha': (392.00, 493.88),
+          }
+          for filename, notes in tones.items():
+              frames = []
+              for freq in notes:
+                  count = int(rate * 0.32)
+                  for i in range(count):
+                      t = i / rate
+                      attack = min(1.0, i / (rate * 0.025))
+                      release = min(1.0, (count - i) / (rate * 0.10))
+                      envelope = max(0.0, min(attack, release)) * math.exp(-2.2 * t)
+                      sample = (math.sin(2*math.pi*freq*t) + 0.22*math.sin(2*math.pi*freq*2*t)) * envelope * 0.22
+                      frames.append(struct.pack('<h', int(max(-1,min(1,sample))*32767)))
+              with wave.open(os.path.join(out, filename + '.wav'), 'wb') as wav:
+                  wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
+                  wav.writeframes(b''.join(frames))
+          PY
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('www/index.html')
+          s=p.read_text(encoding='utf-8')
+          replacements = [
+            ("out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})", "out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-prayer-'+prayer.toLowerCase(),smallIcon:'ic_stat_nour',largeIcon:'nour_large',schedule:{at,allowWhileIdle:true}})"),
+            ("out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})", "out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',smallIcon:'ic_stat_nour',largeIcon:'nour_large',schedule:{at,allowWhileIdle:true}})"),
+            ("await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'مواقيت الصلاة وأذكار الصباح والمساء',importance:4,vibration:true});", "for(const [key,name,sound] of [['fajr','الفجر','prayer_fajr'],['dhuhr','الظهر','prayer_dhuhr'],['asr','العصر','prayer_asr'],['maghrib','المغرب','prayer_maghrib'],['isha','العشاء','prayer_isha']]){await LN.createChannel({id:'noor-prayer-'+key,name:'تنبيه صلاة '+name,description:'نغمة هادئة خاصة بصلاة '+name,importance:4,vibration:true,sound});}\\n  await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'أذكار الصباح والمساء',importance:4,vibration:true});")
+          ]
+          for old,new in replacements:
+            if s.count(old) != 1: raise SystemExit('Expected exactly one notification code match')
+            s=s.replace(old,new)
+          p.write_text(s,encoding='utf-8')
+          PY
       - name: Sync native plugins and web files
         run: npx cap sync android
       - name: Build APK and release bundle
