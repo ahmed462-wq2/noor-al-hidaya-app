@@ -185,7 +185,9 @@ async function schedNative(){
    let exact=await LN.checkExactNotificationSetting();
    if(exact?.exact_alarm!=='granted'&&LN.changeExactNotificationSetting){
     await LN.changeExactNotificationSetting();
+    exact=await LN.checkExactNotificationSetting();
    }
+   if(exact?.exact_alarm!=='granted')throw new Error('exact-alarm-denied');
   }
   const c=LS.g('city','cairo'),method=Number(LS.g('method',CT[c]?.[3]||5));let base,q;
   if(c==='gps'){const p=await currentCoordinates();base='calendar';q=`latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&method=${method}`}
@@ -195,18 +197,19 @@ async function schedNative(){
    const d=new Date();d.setDate(d.getDate()+i);const y=d.getFullYear(),mo=d.getMonth()+1,key=y+'-'+mo;
    if(!M[key]){const res=await fetch(`https://api.aladhan.com/v1/${base}/${y}/${mo}?${q}`);if(!res.ok)throw new Error('calendar-api');const json=await res.json();if(json.code!==200||!Array.isArray(json.data))throw new Error('calendar-data');M[key]=json.data}
    const day=M[key][d.getDate()-1];if(!day?.timings)throw new Error('calendar-day-missing');const t=day.timings;
-   for(const prayer of ['Fajr','Dhuhr','Asr','Maghrib','Isha']){const[h,mi]=t[prayer].slice(0,5).split(':'),at=new Date(d);at.setHours(+h,+mi,0,0);if(at>now)out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})}
-   for(const[hh,title]of[[6,'أذكار الصباح'],[17,'أذكار المساء']]){const at=new Date(d);at.setHours(hh,0,0,0);if(at>now)out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',schedule:{at,allowWhileIdle:true}})}
+   for(const prayer of ['Fajr','Dhuhr','Asr','Maghrib','Isha']){const[h,mi]=t[prayer].slice(0,5).split(':'),at=new Date(d);at.setHours(+h,+mi,0,0);if(at>now)out.push({id:id++,title:'حان الآن موعد صلاة '+PN[prayer],body:'نور الهداية',channelId:'noor-prayer-'+prayer.toLowerCase(),smallIcon:'ic_stat_nour',largeIcon:'nour_large',schedule:{at,allowWhileIdle:true}})}
+   for(const[hh,title]of[[6,'أذكار الصباح'],[17,'أذكار المساء']]){const at=new Date(d);at.setHours(hh,0,0,0);if(at>now)out.push({id:id++,title,body:'لا تنسَ وردك اليوم',channelId:'noor-reminders',smallIcon:'ic_stat_nour',largeIcon:'nour_large',schedule:{at,allowWhileIdle:true}})}
   }
   if(!out.length)throw new Error('no-future-reminders');
-  await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'مواقيت الصلاة وأذكار الصباح والمساء',importance:4,vibration:true});
+  for(const [key,name,sound] of [['fajr','الفجر','prayer_fajr'],['dhuhr','الظهر','prayer_dhuhr'],['asr','العصر','prayer_asr'],['maghrib','المغرب','prayer_maghrib'],['isha','العشاء','prayer_isha']]){await LN.createChannel({id:'noor-prayer-'+key,name:'تنبيه صلاة '+name,description:'نغمة هادئة خاصة بصلاة '+name,importance:4,vibration:true,sound});}
+  await LN.createChannel({id:'noor-reminders',name:'تنبيهات نور الهداية',description:'أذكار الصباح والمساء',importance:4,vibration:true});
   const pending=await LN.getPending();if(pending.notifications?.length)await LN.cancel({notifications:pending.notifications});
   await LN.schedule({notifications:out});
   if(status)status.textContent=`تمت جدولة ${out.length} تنبيهًا للأيام السبعة القادمة.`;
   return true;
  }catch(e){
   console.error('Noor Al Hidaya notification scheduling failed:',e);
-  if(status)status.textContent='فشل جدولة التنبيهات: '+(e?.message||'خطأ غير معروف')+'. تأكد من الإنترنت وأذونات الإشعارات.';
+  if(status){const reason=e?.message==='notifications-denied'?'لم يتم منح إذن الإشعارات':e?.message==='exact-alarm-denied'?'فعّل السماح بالتنبيهات الدقيقة من إعدادات التطبيق ثم حاول مجددًا':e?.message==='location-denied'?'إذن الموقع مرفوض؛ اختر مدينة يدويًا أو فعّل إذن الموقع':(e?.message||'خطأ غير معروف');status.textContent='فشل جدولة التنبيهات: '+reason+'. تأكد من الإنترنت وأذونات التطبيق.';}
   return false;
  }
 }
